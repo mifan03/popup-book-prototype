@@ -401,6 +401,7 @@
         el.style.setProperty('--sg', p.s != null ? p.s : (i % 2 ? -1 : 1));
         el.style.setProperty('--o', (i * 0.35).toFixed(2) + 's');
       }
+      if (/_(text|title|toptext|bubble)(_|$)/.test(p.id)) el.classList.add('is-text');
       const inner = document.createElement('div');
       inner.className = 'inner';
       const img = document.createElement('img');

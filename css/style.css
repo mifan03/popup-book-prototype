@@ -204,12 +204,17 @@ body.dragging .stage{ cursor:grabbing; }
   animation: popUp .95s cubic-bezier(.24,.85,.3,1.06) both;
   animation-delay: calc(var(--d) * 1ms);
 }
+/* text pieces stand up only slightly, keeping the words large and easy to read */
+.popups.popped .piece.is-text .inner{
+  animation-name: popUpText;
+}
 .piece img{
   position:absolute; inset:0; width:100%; height:100%;
   object-fit:fill; display:block; pointer-events:none;
   -webkit-user-drag:none; user-select:none;
   filter: drop-shadow(0 5px 6px rgba(45,26,4,.30));
 }
+.piece.is-text img{ filter: drop-shadow(0 2px 3px rgba(45,26,4,.22)); }
 .popups.popped .piece img{
   animation: floaty 4.6s ease-in-out infinite alternate;
   animation-delay: calc(var(--d) * 1ms + 1100ms);
@@ -240,6 +245,13 @@ body.dragging .stage{ cursor:grabbing; }
   74%  { transform: translateZ(calc(var(--pz) * 0.88px)) rotateX(-40deg) scale(1.08); }
   89%  { transform: translateZ(calc(var(--pz) * 1.05px)) rotateX(-50deg) scale(1.14); }
   100% { transform: translateZ(calc(var(--pz) * 1.00px)) rotateX(-46deg) scale(1.12); }
+}
+@keyframes popUpText{
+  0%   { transform: translateZ(0px) rotateX(0deg) scale(1); }
+  55%  { transform: translateZ(calc(var(--pz) * 0.66px)) rotateX(-24deg) scale(1.18); }
+  74%  { transform: translateZ(calc(var(--pz) * 0.46px)) rotateX(-8deg) scale(1.08); }
+  89%  { transform: translateZ(calc(var(--pz) * 0.58px)) rotateX(-14deg) scale(1.15); }
+  100% { transform: translateZ(calc(var(--pz) * 0.52px)) rotateX(-9deg) scale(1.14); }
 }
 @keyframes shadowIn{
   0%   { opacity:0; transform:scale(.45); }
