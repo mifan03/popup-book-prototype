@@ -126,6 +126,7 @@
   const Narr = (() => {
     const audio = new Audio();
     audio.preload = 'auto';
+    const preloaded = new Set();
     let enabled = true;
     let want = -1;
 
@@ -168,7 +169,8 @@
     }
     function preload(v) {
       const src = srcFor(v);
-      if (!src) return;
+      if (!src || preloaded.has(src)) return;
+      preloaded.add(src);
       const a = new Audio();
       a.preload = 'auto';
       a.src = src;
@@ -285,6 +287,22 @@
   /* ============================================================
      Sheets
      ============================================================ */
+  // Lazy background assignment: faces start empty and only request a spread
+  // image when ensureSpread(v) is called, so first paint only downloads
+  // what is actually visible instead of all 18 spreads up front.
+  const facesBySpread = new Map();
+  const ensuredSpreads = new Set();
+  function registerFace(v, el) {
+    if (!facesBySpread.has(v)) facesBySpread.set(v, []);
+    facesBySpread.get(v).push(el);
+  }
+  function ensureSpread(v) {
+    if (v < 0 || v > TOTAL || ensuredSpreads.has(v)) return;
+    ensuredSpreads.add(v);
+    const url = `url(assets/spreads/spread-${pad(v)}.webp)`;
+    (facesBySpread.get(v) || []).forEach((el) => { el.style.backgroundImage = url; });
+  }
+
   const sheetEls = [];
   for (let i = 0; i < SHEETS; i++) {
     const s = document.createElement('div');
@@ -295,15 +313,15 @@
     front.className = 'face front';
     if (i === 0) {
       front.classList.add('cover');
-      front.style.backgroundImage = 'url(assets/spreads/spread-00.webp)';
+      registerFace(0, front);
     } else {
-      front.style.backgroundImage = `url(assets/spreads/spread-${pad(i)}.webp)`;
+      registerFace(i, front);
     }
 
     let back = document.createElement('div');
     if (i + 1 <= TOTAL) {
       back.className = 'face back';
-      back.style.backgroundImage = `url(assets/spreads/spread-${pad(i + 1)}.webp)`;
+      registerFace(i + 1, back);
     } else {
       back.className = 'face back endpage';
       back.innerHTML =
@@ -405,7 +423,7 @@
       const inner = document.createElement('div');
       inner.className = 'inner';
       const img = document.createElement('img');
-      img.src = p.src; img.alt = ''; img.draggable = false;
+      img.src = p.src; img.alt = ''; img.draggable = false; img.decoding = 'async';
       inner.appendChild(img);
       el.appendChild(inner);
       popups.appendChild(el);
@@ -467,6 +485,8 @@
     Narr.play(view);
     prefetchView(view + 1);
     prefetchView(view - 1);
+    Narr.preload(view + 1);
+    Narr.preload(view - 1);
   }
 
   function flip(dir) {
@@ -478,6 +498,7 @@
     const idx = dir > 0 ? v : v - 1;
     const sheet = sheetEls[idx];
     const newView = v + dir;
+    ensureSpread(newView);
 
     busy = true;
     hideHint();
@@ -535,12 +556,17 @@
     Narr.stop();
     clearPopups();
     FX.setAmbient(false);
+    ensureSpread(v);
     setViewInstant(v);
     busy = false;
     Sound.thud();
     if (D[String(v)]) showPopups(v);
     if (hintStage === 0) hintStage = 1;
     Narr.play(v);
+    prefetchView(v + 1);
+    prefetchView(v - 1);
+    Narr.preload(v + 1);
+    Narr.preload(v - 1);
   }
 
   /* ============================================================
@@ -572,6 +598,7 @@
       drag.dir = dir;
       drag.idx = idx;
       drag.sheet = sheet;
+      ensureSpread(view + dir);
       drag.baseZ = stackZ(view, idx, dir === -1);
       drag.prog = 0;
       sheet.classList.remove('no-trans');
@@ -761,7 +788,7 @@
   /* ============================================================
      Boot
      ============================================================ */
-  function loadImage(src) {
+  function loadImage(src, priority) {
     return new Promise((res) => {
       let done = false;
       const fin = () => {
@@ -772,19 +799,57 @@
       };
       const t = setTimeout(fin, 6000);
       const im = new Image();
+      im.decoding = 'async';
+      if (priority && 'fetchPriority' in im) im.fetchPriority = priority;
       im.onload = im.onerror = fin;
       im.src = src;
     });
   }
 
+  const prefetchedPieces = new Set();
+  function prefetchPiece(src) {
+    if (!src || prefetchedPieces.has(src)) return;
+    prefetchedPieces.add(src);
+    const im = new Image();
+    im.decoding = 'async';
+    im.src = src;
+  }
+
   function prefetchView(v) {
     if (v < 0 || v > TOTAL) return;
+    ensureSpread(v);
     if (v >= 1) {
-      const im = new Image();
-      im.src = `assets/spreads/spread-${pad(v)}.webp`;
       const cfg = D[String(v)];
-      if (cfg) cfg.pieces.forEach((p) => { const pi = new Image(); pi.src = p.src; });
+      if (cfg) cfg.pieces.forEach((p) => prefetchPiece(p.src));
     }
+  }
+
+  function warmRemaining() {
+    // Warm the rest of the book slowly (2 workers) after the first screen is
+    // interactive, ordered by distance from the current view.
+    const order = [];
+    for (let d = 2; d <= TOTAL + 1; d++) {
+      const a = view + d, b = view - d;
+      if (a <= TOTAL) order.push(a);
+      if (b >= 0) order.push(b);
+    }
+    for (let v = 0; v <= TOTAL; v++) if (!order.includes(v)) order.push(v);
+    let idx = 0;
+    const worker = async () => {
+      while (idx < order.length) {
+        const v = order[idx++];
+        ensureSpread(v);
+        const cfg = v >= 1 ? D[String(v)] : null;
+        if (!cfg) continue;
+        for (const p of cfg.pieces) {
+          if (prefetchedPieces.has(p.src)) continue;
+          prefetchedPieces.add(p.src);
+          await loadImage(p.src);
+        }
+      }
+    };
+    worker();
+    worker();
   }
 
   async function boot() {
@@ -797,23 +862,35 @@
     const m = (location.hash || '').match(/(\d{1,2})/);
     if (m) startV = Math.max(0, Math.min(LAST, +m[1]));
 
-    // critical preload: cover + spread 1 pieces + target spread pieces
-    const critical = ['assets/spreads/spread-00.webp', 'assets/spreads/spread-01.webp'];
-    (D['1'] ? D['1'].pieces : []).forEach((p) => critical.push(p.src));
-    if (startV >= 1 && startV <= TOTAL) {
+    // Critical preload: only what is visible on the first screen.
+    const critical = [];
+    if (startV === 0) {
+      ensureSpread(0);
+      critical.push('assets/spreads/spread-00.webp');
+    } else if (startV >= 1 && startV <= TOTAL) {
+      ensureSpread(startV);
       critical.push(`assets/spreads/spread-${pad(startV)}.webp`);
-      (D[String(startV)] ? D[String(startV)].pieces : []).forEach((p) => {
-        if (!critical.includes(p.src)) critical.push(p.src);
+      const cfg = D[String(startV)];
+      if (cfg) cfg.pieces.forEach((p) => {
+        if (!critical.includes(p.src)) {
+          critical.push(p.src);
+          prefetchedPieces.add(p.src);
+        }
       });
     }
+
     let done = 0;
-    for (const src of critical) {
-      await loadImage(src);
+    const total = critical.length;
+    if (!total) {
+      loadingFill.style.width = '100%';
+      loadingText.textContent = '正在装订绘本… 100%';
+    }
+    await Promise.all(critical.map((src) => loadImage(src, 'high').then(() => {
       done++;
-      const pct = Math.round((done / critical.length) * 100);
+      const pct = Math.round((done / total) * 100);
       loadingFill.style.width = pct + '%';
       loadingText.textContent = `正在装订绘本… ${pct}%`;
-    }
+    })));
 
     setViewInstant(startV);
     hintStage = 0;
@@ -829,27 +906,14 @@
       if (startV >= 1) setTimeout(() => Narr.play(startV), 320);
     }
 
-    // background preload remaining spreads + popup pieces
-    setTimeout(async () => {
-      for (let i = 2; i <= TOTAL; i++) {
-        if (i === startV) continue;
-        await loadImage(`assets/spreads/spread-${pad(i)}.webp`);
-        const cfg = D[String(i)];
-        if (cfg) {
-          for (const p of cfg.pieces) {
-            await loadImage(p.src);
-          }
-        }
-      }
-    }, 400);
+    // Immediately warm neighbors so the first flip is instant.
+    prefetchView(startV + 1);
+    prefetchView(startV - 1);
+    Narr.preload(startV + 1);
+    Narr.preload(startV - 1);
 
-    // background preload narration audio (current + next/prev first)
-    setTimeout(() => {
-      const order = [view, view + 1, view - 1];
-      for (let i = 1; i <= TOTAL; i++) if (!order.includes(i)) order.push(i);
-      order.push(LAST);
-      order.forEach((v) => { if (v >= 1 && v <= LAST && v !== view) Narr.preload(v); });
-    }, 1200);
+    // Slowly warm remaining spreads + popup pieces in the background.
+    setTimeout(warmRemaining, 1500);
   }
 
   boot();
