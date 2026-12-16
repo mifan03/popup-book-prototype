@@ -287,20 +287,27 @@
   /* ============================================================
      Sheets
      ============================================================ */
-  // Lazy background assignment: faces start empty and only request a spread
-  // image when ensureSpread(v) is called, so first paint only downloads
-  // what is actually visible instead of all 18 spreads up front.
+  // Lazy background assignment: faces show an inline low-res LQIP first, then
+  // swap to the device-appropriate spread image once it finishes loading.
   const facesBySpread = new Map();
-  const ensuredSpreads = new Set();
+  const spreadPromises = new Map();
   function registerFace(v, el) {
     if (!facesBySpread.has(v)) facesBySpread.set(v, []);
     facesBySpread.get(v).push(el);
   }
-  function ensureSpread(v) {
-    if (v < 0 || v > TOTAL || ensuredSpreads.has(v)) return;
-    ensuredSpreads.add(v);
-    const url = `url(assets/spreads/spread-${pad(v)}.webp)`;
-    (facesBySpread.get(v) || []).forEach((el) => { el.style.backgroundImage = url; });
+  function ensureSpread(v, priority) {
+    if (v < 0 || v > TOTAL) return Promise.resolve(false);
+    if (spreadPromises.has(v)) return spreadPromises.get(v);
+    const faces = facesBySpread.get(v) || [];
+    const lq = (D._lqip && D._lqip[String(v)]) || '';
+    if (lq) faces.forEach((el) => { el.style.backgroundImage = `url("${lq}")`; });
+    const url = spreadUrl(v);
+    const p = getImage(url, priority || 'auto').then((ok) => {
+      if (ok) faces.forEach((el) => { el.style.backgroundImage = `url("${url}")`; });
+      return ok;
+    });
+    spreadPromises.set(v, p);
+    return p;
   }
 
   const sheetEls = [];
@@ -357,7 +364,10 @@
   function chromeForView(v) {
     book.classList.toggle('closed-front', v === 0);
     book.classList.toggle('closed-back', v === LAST);
-    book.style.setProperty('--tx', v === 0 ? '-25%' : v === LAST ? '25%' : '0%');
+    // closed cover only shows one half (460px of the 920px book); shift by half
+    // of that visible half, scaled with the book, so it stays centered.
+    const tx = v === 0 ? -230 * scaleS : v === LAST ? 230 * scaleS : 0;
+    book.style.setProperty('--tx', tx.toFixed(2) + 'px');
     book.style.setProperty('--spine-o', (v >= 1 && v <= TOTAL) ? 1 : 0);
     stage.style.setProperty('--sw', (v === 0 || v === LAST) ? 0.5 : 1);
   }
@@ -422,8 +432,12 @@
       if (/_(text|title|toptext|bubble)(_|$)/.test(p.id)) el.classList.add('is-text');
       const inner = document.createElement('div');
       inner.className = 'inner';
+      if (p.lqip) inner.style.backgroundImage = `url("${p.lqip}")`;
       const img = document.createElement('img');
-      img.src = p.src; img.alt = ''; img.draggable = false; img.decoding = 'async';
+      img.alt = ''; img.draggable = false; img.decoding = 'async';
+      img.onload = () => img.classList.add('loaded');
+      img.onerror = () => img.classList.add('loaded');
+      img.src = assetUrl(p.src);
       inner.appendChild(img);
       el.appendChild(inner);
       popups.appendChild(el);
@@ -783,73 +797,95 @@
   window.addEventListener('resize', () => {
     computeScale();
     FX.resize();
+    chromeForView(view);
   });
 
   /* ============================================================
      Boot
      ============================================================ */
-  function loadImage(src, priority) {
-    return new Promise((res) => {
+  // Pick a responsive asset variant based on how many physical pixels the
+  // spread actually occupies on this screen (book width = 920 * scaleS).
+  function variantSuffix() {
+    if (innerWidth < 760) return '-s';
+    const need = 920 * scaleS * Math.min(2, window.devicePixelRatio || 1);
+    return need <= 1550 ? '-m' : '';
+  }
+  function assetUrl(src) {
+    const suf = variantSuffix();
+    return suf ? src.replace(/\.webp$/, suf + '.webp') : src;
+  }
+  function spreadUrl(v) {
+    return assetUrl(`assets/spreads/spread-${pad(v)}.webp`);
+  }
+
+  // Shared image loader: deduplicates requests, keeps references alive, and
+  // exposes per-request priority so current-page images win over warm-up.
+  const imgCache = new Map();
+  const imgRefs = [];
+  function getImage(url, priority) {
+    if (imgCache.has(url)) return imgCache.get(url);
+    const rec = new Promise((res) => {
       let done = false;
-      const fin = () => {
+      const fin = (ok) => {
         if (done) return;
         done = true;
         clearTimeout(t);
-        res();
+        res(ok);
       };
-      const t = setTimeout(fin, 6000);
+      const t = setTimeout(() => fin(false), 15000);
       const im = new Image();
       im.decoding = 'async';
       if (priority && 'fetchPriority' in im) im.fetchPriority = priority;
-      im.onload = im.onerror = fin;
-      im.src = src;
+      im.onload = () => fin(true);
+      im.onerror = () => fin(false);
+      im.src = url;
+      imgRefs.push(im); // keep references so downloads are never GC'd/cancelled
     });
+    imgCache.set(url, rec);
+    return rec;
   }
 
-  const prefetchedPieces = new Set();
-  function prefetchPiece(src) {
-    if (!src || prefetchedPieces.has(src)) return;
-    prefetchedPieces.add(src);
-    const im = new Image();
-    im.decoding = 'async';
-    im.src = src;
+  function prefetchPiece(src, priority) {
+    if (!src) return;
+    getImage(assetUrl(src), priority || 'auto');
   }
 
-  function prefetchView(v) {
+  function prefetchView(v, priority) {
     if (v < 0 || v > TOTAL) return;
-    ensureSpread(v);
+    ensureSpread(v, priority || 'auto');
     if (v >= 1) {
       const cfg = D[String(v)];
-      if (cfg) cfg.pieces.forEach((p) => prefetchPiece(p.src));
+      if (cfg) cfg.pieces.forEach((p) => prefetchPiece(p.src, priority || 'auto'));
     }
   }
 
+  let warmStarted = false;
   function warmRemaining() {
-    // Warm the rest of the book slowly (2 workers) after the first screen is
-    // interactive, ordered by distance from the current view.
+    if (warmStarted) return;
+    warmStarted = true;
+    // Warm remaining spreads + pieces lazily, nearest views first, low priority.
     const order = [];
-    for (let d = 2; d <= TOTAL + 1; d++) {
+    for (let d = 1; d <= TOTAL; d++) {
       const a = view + d, b = view - d;
       if (a <= TOTAL) order.push(a);
       if (b >= 0) order.push(b);
     }
     for (let v = 0; v <= TOTAL; v++) if (!order.includes(v)) order.push(v);
+    const urls = [];
+    const seen = new Set();
+    const add = (u) => { if (!seen.has(u)) { seen.add(u); urls.push(u); } };
+    order.forEach((v) => {
+      add(spreadUrl(v));
+      const cfg = v >= 1 ? D[String(v)] : null;
+      if (cfg) cfg.pieces.forEach((p) => add(assetUrl(p.src)));
+    });
     let idx = 0;
     const worker = async () => {
-      while (idx < order.length) {
-        const v = order[idx++];
-        ensureSpread(v);
-        const cfg = v >= 1 ? D[String(v)] : null;
-        if (!cfg) continue;
-        for (const p of cfg.pieces) {
-          if (prefetchedPieces.has(p.src)) continue;
-          prefetchedPieces.add(p.src);
-          await loadImage(p.src);
-        }
+      while (idx < urls.length) {
+        await getImage(urls[idx++], 'low');
       }
     };
-    worker();
-    worker();
+    worker(); worker(); worker();
   }
 
   async function boot() {
@@ -862,40 +898,37 @@
     const m = (location.hash || '').match(/(\d{1,2})/);
     if (m) startV = Math.max(0, Math.min(LAST, +m[1]));
 
-    // Critical preload: only what is visible on the first screen.
-    const critical = [];
+    // First screen: apply inline LQIPs and start full images at high priority.
+    const first = [];
     if (startV === 0) {
-      ensureSpread(0);
-      critical.push('assets/spreads/spread-00.webp');
+      first.push(ensureSpread(0, 'high'));
     } else if (startV >= 1 && startV <= TOTAL) {
-      ensureSpread(startV);
-      critical.push(`assets/spreads/spread-${pad(startV)}.webp`);
+      first.push(ensureSpread(startV, 'high'));
       const cfg = D[String(startV)];
-      if (cfg) cfg.pieces.forEach((p) => {
-        if (!critical.includes(p.src)) {
-          critical.push(p.src);
-          prefetchedPieces.add(p.src);
-        }
-      });
+      if (cfg) cfg.pieces.forEach((p) => first.push(getImage(assetUrl(p.src), 'high')));
     }
-
-    let done = 0;
-    const total = critical.length;
-    if (!total) {
-      loadingFill.style.width = '100%';
-      loadingText.textContent = '正在装订绘本… 100%';
-    }
-    await Promise.all(critical.map((src) => loadImage(src, 'high').then(() => {
-      done++;
-      const pct = Math.round((done / total) * 100);
-      loadingFill.style.width = pct + '%';
-      loadingText.textContent = `正在装订绘本… ${pct}%`;
-    })));
 
     setViewInstant(startV);
     hintStage = 0;
 
+    // Update the progress bar as first-screen images arrive, but never keep
+    // the curtain down for long: LQIPs are already visible underneath.
+    let done = 0;
+    const total = first.length;
+    first.forEach((pr) => pr.then(() => {
+      done++;
+      const pct = total ? Math.min(96, Math.round((done / total) * 96)) : 96;
+      loadingFill.style.width = pct + '%';
+      loadingText.textContent = `正在装订绘本… ${pct}%`;
+    }));
+    await Promise.race([
+      Promise.all(first),
+      new Promise((r) => setTimeout(r, 600)),
+    ]);
+    loadingFill.style.width = '100%';
+    loadingText.textContent = '正在装订绘本… 100%';
     loading.classList.add('done');
+
     if (startV === 0) {
       showHint('点击封面翻开');
     } else {
@@ -913,7 +946,7 @@
     Narr.preload(startV - 1);
 
     // Slowly warm remaining spreads + popup pieces in the background.
-    setTimeout(warmRemaining, 1500);
+    setTimeout(warmRemaining, 1200);
   }
 
   boot();
