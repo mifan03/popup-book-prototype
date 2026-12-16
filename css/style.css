@@ -379,6 +379,13 @@ body.speaking .speak-tag{ animation: speakPulse 1.5s ease-in-out infinite; }
 }
 .loading.done{ opacity:0; visibility:hidden; pointer-events:none; }
 .loading-inner{ text-align:center; }
+.loading-cover{
+  width:92px; height:106px; margin:0 auto 16px;
+  border-radius:3px 6px 6px 3px;
+  background-size:cover; background-position:center;
+  box-shadow:0 10px 30px rgba(0,0,0,.45);
+  opacity:.92;
+}
 .loading-title{ font-size:21px; font-weight:700; letter-spacing:.22em; color:#f8ead0; }
 .loading-bar{ width:220px; height:4px; margin:20px auto 12px; border-radius:2px; background:rgba(255,255,255,.12); overflow:hidden; }
 #loading-fill{ display:block; height:100%; width:0%; background:linear-gradient(90deg,#ffd166,#ff9f43); transition:width .25s ease; }

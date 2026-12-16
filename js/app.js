@@ -499,8 +499,7 @@
     Narr.play(view);
     prefetchView(view + 1);
     prefetchView(view - 1);
-    Narr.preload(view + 1);
-    Narr.preload(view - 1);
+    preloadNearAudio(view);
   }
 
   function flip(dir) {
@@ -579,8 +578,7 @@
     Narr.play(v);
     prefetchView(v + 1);
     prefetchView(v - 1);
-    Narr.preload(v + 1);
-    Narr.preload(v - 1);
+    preloadNearAudio(v);
   }
 
   /* ============================================================
@@ -859,6 +857,14 @@
     }
   }
 
+  function preloadNearAudio(v) {
+    // Let current-page images & narration win bandwidth first.
+    setTimeout(() => {
+      Narr.preload(v + 1);
+      Narr.preload(v - 1);
+    }, 900);
+  }
+
   let warmStarted = false;
   function warmRemaining() {
     if (warmStarted) return;
@@ -942,8 +948,7 @@
     // Immediately warm neighbors so the first flip is instant.
     prefetchView(startV + 1);
     prefetchView(startV - 1);
-    Narr.preload(startV + 1);
-    Narr.preload(startV - 1);
+    preloadNearAudio(startV);
 
     // Slowly warm remaining spreads + popup pieces in the background.
     setTimeout(warmRemaining, 1200);
