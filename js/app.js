@@ -386,7 +386,7 @@
     clearPopups();
     if (!cfg) return null;
     popups.dataset.view = v;
-    cfg.pieces.forEach((p) => {
+    cfg.pieces.forEach((p, i) => {
       const el = document.createElement('div');
       el.className = 'piece';
       el.style.setProperty('--l', p.l);
@@ -396,6 +396,11 @@
       el.style.setProperty('--pz', (p.z * 0.8).toFixed(1));
       el.style.setProperty('--d', p.d);
       el.style.setProperty('--f', p.f);
+      if (p.m) {
+        el.dataset.motion = p.m;
+        el.style.setProperty('--sg', p.s != null ? p.s : (i % 2 ? -1 : 1));
+        el.style.setProperty('--o', (i * 0.35).toFixed(2) + 's');
+      }
       const inner = document.createElement('div');
       inner.className = 'inner';
       const img = document.createElement('img');

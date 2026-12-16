@@ -213,6 +213,25 @@ body.dragging .stage{ cursor:grabbing; }
 .popups.popped .piece img{
   animation: floaty 4.6s ease-in-out infinite alternate;
   animation-delay: calc(var(--d) * 1ms + 1100ms);
+  transform-origin: 50% 88%;
+}
+/* per-piece ambient motion (data-motion), starts once the pop-up settles */
+.popups.popped .piece[data-motion="sway"] img{
+  animation: sway 6.4s ease-in-out infinite;
+  animation-delay: calc(var(--d) * 1ms + 1100ms + var(--o, 0s));
+}
+.popups.popped .piece[data-motion="bob"] img{
+  animation: bob 3.9s ease-in-out infinite;
+  animation-delay: calc(var(--d) * 1ms + 1100ms + var(--o, 0s));
+}
+.popups.popped .piece[data-motion="pulse"] img{
+  animation: pulse 3.4s ease-in-out infinite;
+  animation-delay: calc(var(--d) * 1ms + 1100ms + var(--o, 0s));
+  transform-origin: 50% 50%;
+}
+.popups.popped .piece[data-motion="wobble"] img{
+  animation: wobble 2.9s ease-in-out infinite;
+  animation-delay: calc(var(--d) * 1ms + 1100ms + var(--o, 0s));
 }
 
 @keyframes popUp{
@@ -229,6 +248,22 @@ body.dragging .stage{ cursor:grabbing; }
 @keyframes floaty{
   from { transform: translateZ(0px) rotateX(0deg); }
   to   { transform: translateZ(calc(var(--f) * -1.1px)) rotateX(calc(var(--f) * -0.9deg)); }
+}
+@keyframes sway{
+  0%,100% { transform: translate3d(calc(var(--sg,1) * -7%), 2.2%, 0) rotate(calc(var(--sg,1) * -5deg)); }
+  50%     { transform: translate3d(calc(var(--sg,1) * 7%), -3%, 0) rotate(calc(var(--sg,1) * 5deg)); }
+}
+@keyframes bob{
+  0%,100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50%     { transform: translate3d(0, calc(var(--sg,1) * -2.6%), 0) rotate(calc(var(--sg,1) * 1.2deg)); }
+}
+@keyframes pulse{
+  0%,100% { transform: scale(1) rotate(0deg); }
+  50%     { transform: scale(1.032) rotate(calc(var(--sg,1) * 0.8deg)); }
+}
+@keyframes wobble{
+  0%,100% { transform: rotate(calc(var(--sg,1) * -2.4deg)); }
+  50%     { transform: rotate(calc(var(--sg,1) * 2.4deg)); }
 }
 
 /* ---------------- hint ---------------- */
@@ -355,4 +390,5 @@ body.speaking .speak-tag{ animation: speakPulse 1.5s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce){
   .hint, .dot i, .chip, .nav-btn, body.speaking .speak-tag{ animation:none !important; transition:none !important; }
+  .popups.popped .piece img{ animation:none !important; }
 }
