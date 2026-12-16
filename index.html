@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>我想赢，也不怕输 · 立体翻页书原型</title>
+<meta name="description" content="《我想赢，也不怕输》绘本立体翻页书原型 —— CSS 3D 翻页 + 分层剪纸弹出 + 可爱女声朗读">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- desk / room backdrop -->
+  <div class="desk">
+    <div class="desk-glow"></div>
+    <div class="desk-vignette"></div>
+  </div>
+
+  <!-- particle layer -->
+  <canvas id="fx" aria-hidden="true"></canvas>
+
+  <!-- top bar -->
+  <header class="hud hud-top">
+    <div class="brand">
+      <div class="brand-cn">我想赢，也不怕输</div>
+      <div class="brand-sub">立体翻页书 · 可爱女声朗读</div>
+    </div>
+    <div class="hud-actions">
+      <button id="btn-replay" class="chip" title="重播本页的立体弹出和朗读" hidden>
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z" fill="currentColor"/></svg>
+        <span>重播本页</span>
+      </button>
+      <button id="btn-sound" class="chip icon-only" title="声音开关（音效与朗读）" aria-pressed="true">
+        <svg class="ic-on" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.6 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <svg class="ic-off" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- 3D stage -->
+  <main id="stage" class="stage">
+    <div class="stage-shadow" aria-hidden="true"></div>
+    <div id="book" class="book">
+      <div class="book-inner">
+        <div id="sheets" class="sheets"></div>
+        <div id="popups" class="popups" aria-hidden="true"></div>
+        <div class="spine" aria-hidden="true"></div>
+        <div class="pageblock pb-front" aria-hidden="true"></div>
+        <div class="pageblock pb-back" aria-hidden="true"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- click zones hint -->
+  <div id="hint" class="hint">点击封面翻开</div>
+
+  <!-- bottom bar -->
+  <footer class="hud hud-bottom">
+    <button id="nav-prev" class="nav-btn" aria-label="上一页" title="上一页（←）">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M14.5 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+
+    <div class="track-wrap">
+      <div class="track" id="track">
+        <div class="track-fill" id="track-fill"></div>
+        <button class="dot" data-v="1" title="跨页 1 · 我一定能赢！" style="--p:5.88%"><i></i></button>
+        <button class="dot" data-v="10" title="跨页 10 · 我要赢！" style="--p:58.82%"><i></i></button>
+        <button class="dot" data-v="17" title="跨页 17 · 我能赢！" style="--p:100%"><i></i></button>
+      </div>
+      <div class="page-label"><span id="page-label">封面</span><span id="pop-tag" class="pop-tag" hidden>立体弹出</span><span id="speak-tag" class="speak-tag" hidden>朗读中</span></div>
+    </div>
+
+    <button id="nav-next" class="nav-btn" aria-label="下一页" title="下一页（→）">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9.5 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </footer>
+
+  <!-- loading curtain -->
+  <div id="loading" class="loading">
+    <div class="loading-inner">
+      <div class="loading-title">我想赢，也不怕输</div>
+      <div class="loading-bar"><i id="loading-fill"></i></div>
+      <div class="loading-text" id="loading-text">正在装订绘本…</div>
+    </div>
+  </div>
+
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
