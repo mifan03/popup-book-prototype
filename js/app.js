@@ -429,13 +429,19 @@
         el.style.setProperty('--sg', p.s != null ? p.s : (i % 2 ? -1 : 1));
         el.style.setProperty('--o', (i * 0.35).toFixed(2) + 's');
       }
-      if (/_(text|title|toptext|bubble)(_|$)/.test(p.id)) el.classList.add('is-text');
+      const isText = /_(text|title|toptext|bubble)(_|$)/.test(p.id);
+      if (isText) el.classList.add('is-text');
       const inner = document.createElement('div');
       inner.className = 'inner';
-      if (p.lqip) inner.style.backgroundImage = `url("${p.lqip}")`;
+      if (p.lqip && !isText) inner.style.backgroundImage = `url("${p.lqip}")`;
       const img = document.createElement('img');
       img.alt = ''; img.draggable = false; img.decoding = 'async';
-      img.onload = () => img.classList.add('loaded');
+      img.onload = () => {
+        img.classList.add('loaded');
+        // drop the blurred placeholder once the crisp image has faded in, so
+        // its soft alpha edge never shows through transparent areas as a halo
+        setTimeout(() => { inner.style.backgroundImage = ''; }, 360);
+      };
       img.onerror = () => img.classList.add('loaded');
       img.src = assetUrl(p.src);
       inner.appendChild(img);
@@ -812,7 +818,15 @@
     const suf = variantSuffix();
     return suf ? src.replace(/\.webp$/, suf + '.webp') : src;
   }
+  // The closed cover only shows a 460px-wide face, so it needs much less
+  // resolution than an open spread; pick its variant from that real size.
+  function coverUrl() {
+    const need = 460 * scaleS * Math.min(2, window.devicePixelRatio || 1);
+    const suf = need <= 560 ? '-s' : need <= 1000 ? '-m' : '';
+    return `assets/spreads/spread-00${suf}.webp`;
+  }
   function spreadUrl(v) {
+    if (v === 0) return coverUrl();
     return assetUrl(`assets/spreads/spread-${pad(v)}.webp`);
   }
 
@@ -850,10 +864,14 @@
 
   function prefetchView(v, priority) {
     if (v < 0 || v > TOTAL) return;
-    ensureSpread(v, priority || 'auto');
+    const pr = ensureSpread(v, priority || 'auto');
     if (v >= 1) {
       const cfg = D[String(v)];
-      if (cfg) cfg.pieces.forEach((p) => prefetchPiece(p.src, priority || 'auto'));
+      if (cfg) {
+        const pieces = () => cfg.pieces.forEach((p) => prefetchPiece(p.src, priority || 'auto'));
+        // let the page background win first; popup pieces start right after
+        if (priority === 'low') pieces(); else pr.then(pieces);
+      }
     }
   }
 
@@ -929,7 +947,7 @@
     }));
     await Promise.race([
       Promise.all(first),
-      new Promise((r) => setTimeout(r, 600)),
+      new Promise((r) => setTimeout(r, 500)),
     ]);
     loadingFill.style.width = '100%';
     loadingText.textContent = '正在装订绘本… 100%';
@@ -951,7 +969,7 @@
     preloadNearAudio(startV);
 
     // Slowly warm remaining spreads + popup pieces in the background.
-    setTimeout(warmRemaining, 1200);
+    setTimeout(warmRemaining, 1800);
   }
 
   boot();

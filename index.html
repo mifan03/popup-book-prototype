@@ -6,7 +6,24 @@
 <title>我想赢，也不怕输 · 立体翻页书原型</title>
 <meta name="description" content="《我想赢，也不怕输》绘本立体翻页书原型 —— CSS 3D 翻页 + 分层剪纸弹出 + 可爱女声朗读">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="preload" as="image" href="assets/spreads/spread-00-s.webp" media="(max-width: 759px)" fetchpriority="high">
+<link rel="preload" as="script" href="js/data.js">
+<link rel="preload" as="script" href="js/app.js">
+<link rel="preload" as="image" href="assets/spreads/spread-00-s.webp" media="(max-width: 585px)">
+<script>
+(function () {
+  // Start fetching the exact cover variant the app will pick, before app.js boots.
+  var vw = window.innerWidth, vh = window.innerHeight, small = vw < 760;
+  if (vw <= 585) return; // phones already have the static preload above
+  var padX = small ? 14 : 56, topH = small ? 54 : 78, botH = small ? 92 : 112;
+  var s = Math.max(0.18, Math.min((vw - padX * 2) / 920, (vh - topH - botH) / 540));
+  var need = 460 * s * Math.min(2, window.devicePixelRatio || 1);
+  var suf = need <= 560 ? '-s' : need <= 1000 ? '-m' : '';
+  var l = document.createElement('link');
+  l.rel = 'preload'; l.as = 'image';
+  l.href = 'assets/spreads/spread-00' + suf + '.webp';
+  document.head.appendChild(l);
+})();
+</script>
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
